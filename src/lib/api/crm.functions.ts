@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { supabase } from "@/integrations/supabase/client";
+import { livePayments, summarizePayments } from "@/lib/payment-summary";
 
 // All functions now use the standard supabase client.
 // In a pure SPA, we cannot use service role keys (admin) securely.
@@ -53,12 +54,13 @@ export const getDashboard = async () => {
     s.from("contracts").select("id, end_date, status, tenants(name)").eq("status", "active"),
   ]);
   // Ignore payments belonging to inactive/former tenants for live KPIs
-  const payments = (paymentsRes.data ?? []).filter((p: any) => !p.tenants || p.tenants.status === "active");
+  if (paymentsRes.error) throw paymentsRes.error;
+  const payments = livePayments(paymentsRes.data ?? []);
   const now = new Date();
   const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   const thisMonth = ym(now);
   const receitaMes = payments
-    .filter(p => p.paid_date && ym(new Date(p.paid_date + "T12:00:00")) === thisMonth)
+    .filter(p => p.status === "paid" && p.paid_date && ym(new Date(p.paid_date + "T12:00:00")) === thisMonth)
     .reduce((a, p) => a + Number(p.paid_amount ?? p.amount ?? 0), 0);
   const previstoMes = payments
     .filter(p => ym(new Date(p.due_date + "T12:00:00")) === thisMonth)
@@ -98,7 +100,7 @@ export const getDashboard = async () => {
     previstoMes,
     inadimplencia,
     overdueCount: payments.filter(p => p.status === "overdue").length,
-    pendingCount: payments.filter(p => p.status !== "paid").length,
+    pendingCount: payments.filter(p => p.status === "pending").length,
     proximosVencimentos,
     revenueByMonth,
     contractsEndingSoon: contractsEndingSoon.length,
@@ -998,7 +1000,10 @@ export const getMonthPanel = async (data: { year: number; month: number }) => {
     s.from("expenses").select("amount, description, expense_date").gte("expense_date", start).lte("expense_date", end),
   ]);
 
-  const rows = ((payRes.data ?? []) as any[]).filter((p) => p.tenants && p.tenants.status === "active");
+  if (payRes.error) throw payRes.error;
+  if (expRes.error) throw expRes.error;
+  const rows = livePayments((payRes.data ?? []) as any[]);
+  const summary = summarizePayments(rows);
   const num = (v: any) => Number(v ?? 0);
   const previsto = rows.reduce((a, p) => a + num(p.amount), 0);
   const recebido = rows.filter((p) => p.status === "paid").reduce((a, p) => a + num(p.paid_amount ?? p.amount), 0);
@@ -1015,13 +1020,9 @@ export const getMonthPanel = async (data: { year: number; month: number }) => {
   return {
     year: data.year,
     month: data.month,
-    previsto,
-    recebido,
-    falta: Math.max(0, previsto - recebido),
+    ...summary,
     despesas,
     lucro: recebido - despesas,
-    paidCount: rows.filter((p) => p.status === "paid").length,
-    totalCount: rows.length,
     overdue: overdue.sort((a, b) => a.due_date.localeCompare(b.due_date)),
     pending,
     dueThisWeek,

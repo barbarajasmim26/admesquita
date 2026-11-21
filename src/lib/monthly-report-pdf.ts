@@ -80,7 +80,7 @@ export async function generateMonthlyReportPDF(d: MonthlyReportData): Promise<Bl
   box("Recebido no mês", brl(d.recebido), M, y, [22, 120, 60]);
   box("Previsto", brl(d.previsto), M + boxW + 6, y, [40, 40, 40]);
   y += 21;
-  box("Em aberto / atraso", brl(d.falta), M, y, [180, 40, 40]);
+  box("A receber (no prazo + atrasado)", brl(d.falta), M, y, [180, 40, 40]);
   box("Despesas", brl(d.despesas), M + boxW + 6, y, [150, 90, 20]);
   y += 21;
   box("Resultado do mês", brl(d.lucro), M, y, d.lucro >= 0 ? [22, 120, 60] : [180, 40, 40]);
@@ -124,7 +124,7 @@ export async function generateMonthlyReportPDF(d: MonthlyReportData): Promise<Bl
     y += 10;
   }
 
-  section("A receber ainda neste mês");
+  section("A receber no prazo / tolerância");
   if (d.pending.length === 0) {
     doc.setFontSize(9.5);
     doc.setFont("helvetica", "italic");

@@ -87,11 +87,12 @@ export function MonthPanel() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <Mini label="Já entrou" value={brl(data.recebido)} tone="text-emerald-600" />
-              <Mini label="Ainda falta" value={brl(data.falta)} tone="text-rose-600" />
-              <Mini label="Despesas" value={brl(data.despesas)} tone="text-amber-600" />
-              <Mini label="Sobrou" value={brl(data.lucro)} tone={data.lucro >= 0 ? "text-emerald-600" : "text-rose-600"} />
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+              <Mini label="Pago — mês de referência" value={brl(data.recebido)} tone="text-success" />
+              <Mini label="Em atraso" value={brl(data.emAtraso)} tone="text-destructive" />
+              <Mini label="A receber — no prazo" value={brl(data.noPrazo)} tone="text-muted-foreground" />
+              <Mini label="Despesas" value={brl(data.despesas)} tone="text-warning-foreground" />
+              <Mini label="Saldo do mês" value={brl(data.lucro)} tone={data.lucro >= 0 ? "text-success" : "text-destructive"} />
             </div>
 
             <div>
