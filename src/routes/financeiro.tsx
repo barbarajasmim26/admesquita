@@ -17,7 +17,7 @@ import { ChargeDialog } from "@/components/ChargeDialog";
 import { FileDown, CheckCircle2, Plus } from "lucide-react";
 
 const opts = (m: string, status: string) =>
-  queryOptions({ queryKey: ["payments", m, status], queryFn: () => listPayments({ data: { month: m || undefined, status } }) });
+  queryOptions({ queryKey: ["payments", m, status], queryFn: () => listPayments({ month: m || undefined, status }) });
 
 export const Route = createFileRoute("/financeiro")({
   head: () => ({ meta: [{ title: "Financeiro — Mesquita Imóveis" }] }),

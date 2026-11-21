@@ -1,3 +1,3 @@
 # Architecture
 
-- Use `payment-summary` for dashboard and monthly-panel live totals: match duplicates by tenant, reference month and amount, exclude inactive/orphan accounts, and keep overdue separate from in-time receivables so receipt extras never offset another debt.
+- Keep payment classification in `supabase/functions/_shared/payment-summary.ts`, re-exported to the frontend: live totals exclude inactive/orphan accounts, match duplicates by tenant/reference month/amount, and separate overdue from in-time receivables; the payment cycle shifts the effective deadline with month-end clamping, and paid records are never rewritten by classification.

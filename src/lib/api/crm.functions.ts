@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { supabase } from "@/integrations/supabase/client";
-import { livePayments, summarizePayments } from "@/lib/payment-summary";
+import { livePayments, normalizePayments, effectiveDueDate, paymentStatus, summarizePayments } from "@/lib/payment-summary";
 
 // All functions now use the standard supabase client.
 // In a pure SPA, we cannot use service role keys (admin) securely.
@@ -21,19 +21,14 @@ function today() {
 async function syncOverdue() {
   const s = await admin();
   const t = today();
-  const g = new Date();
-  g.setMonth(g.getMonth() - 1);
-  const grace = g.toISOString().slice(0, 10);
-
   const { data: cyc } = await s.from("tenants").select("id, payment_cycle").limit(5000);
   const antecipado = new Set((cyc ?? []).filter((x: any) => x.payment_cycle === "antecipado").map((x: any) => x.id));
 
-  const { data: open } = await s.from("payments").select("id, tenant_id, due_date, status").neq("status", "paid").limit(5000);
+  const { data: open } = await s.from("payments").select("id, tenant_id, due_date, status").in("status", ["pending", "overdue"]).limit(5000);
   const toOverdue: string[] = [];
   const toPending: string[] = [];
   for (const p of (open ?? []) as any[]) {
-    const cut = antecipado.has(p.tenant_id) ? grace : t;
-    const late = p.due_date < cut;
+    const late = effectiveDueDate(p.due_date, antecipado.has(p.tenant_id) ? "antecipado" : "postecipado") < t;
     if (late && p.status !== "overdue") toOverdue.push(p.id);
     if (!late && p.status === "overdue") toPending.push(p.id);
   }
@@ -160,9 +155,8 @@ export const listPayments = async (data: { month?: string; status?: string; tena
     const s = await admin();
     let q = s.from("payments").select(
       "id, amount, paid_amount, due_date, paid_date, status, late_fee, interest, notes, tenant_id, contract_id, " +
-      "tenants(id, name, phone, late_fee_percent, interest_percent, house_number, cpf, pix_payer, properties(id, name, address))"
+      "tenants(id, name, phone, status, payment_cycle, late_fee_percent, interest_percent, house_number, cpf, pix_payer, properties(id, name, address))"
     ).order("due_date", { ascending: false });
-    if (data.status && data.status !== "all") q = q.eq("status", data.status);
     if (data.tenantId) q = q.eq("tenant_id", data.tenantId);
     if (data.month) {
       const [y, m] = data.month.split("-").map(Number);
@@ -173,7 +167,8 @@ export const listPayments = async (data: { month?: string; status?: string; tena
     }
     const { data: rows, error } = await q.limit(2000);
     if (error) throw error;
-    return rows ?? [];
+    const visible = livePayments(rows ?? []);
+    return data.status && data.status !== "all" ? visible.filter(p => p.status === data.status) : visible;
   };
 
 export const registerPayment = async (data: { paymentId: string; paidAmount: number; paidDate: string; lateFee?: number; interest?: number; notes?: string }) => {
@@ -273,7 +268,7 @@ export const getPaymentForReceipt = async (data: { paymentId: string }) => {
     const s = await admin();
     const { data: p, error } = await s.from("payments").select(
       "id, amount, paid_amount, due_date, paid_date, status, contract_id, tenant_id, " +
-      "tenants(id, name, cpf, phone, house_number, late_fee_percent, interest_percent, pix_payer, properties(id, name, address))"
+      "tenants(id, name, cpf, phone, status, payment_cycle, house_number, late_fee_percent, interest_percent, pix_payer, properties(id, name, address))"
     ).eq("id", data.paymentId).single();
     if (error) throw error;
     return p;
@@ -284,18 +279,19 @@ export const listOverdueByTenant = async () => {
   await syncOverdue();
   const s = await admin();
   const { data, error } = await s.from("payments").select(
-    "id, amount, due_date, status, tenant_id, tenants(id, name, phone, status, properties(name, address))"
-  ).eq("status", "overdue").limit(3000);
+    "id, amount, due_date, status, tenant_id, tenants(id, name, phone, status, payment_cycle, properties(name, address))"
+  ).limit(5000);
   if (error) throw error;
   const map = new Map<string, { tenant: any; total: number; count: number; oldest: string }>();
-  (data ?? []).forEach((p: any) => {
+  livePayments(data ?? []).filter(p => p.status === "overdue").forEach((p: any) => {
     // skip orphans and inactive tenants — those belong to ex-inquilinos
     if (!p.tenants || p.tenants.status !== "active") return;
     const key = p.tenant_id;
-    const cur = map.get(key) ?? { tenant: p.tenants, total: 0, count: 0, oldest: p.due_date };
+    const due = effectiveDueDate(p.due_date, p.tenants.payment_cycle);
+    const cur = map.get(key) ?? { tenant: p.tenants, total: 0, count: 0, oldest: due };
     cur.total += Number(p.amount ?? 0);
     cur.count += 1;
-    if (p.due_date < cur.oldest) cur.oldest = p.due_date;
+    if (due < cur.oldest) cur.oldest = due;
     map.set(key, cur);
   });
   return Array.from(map.values()).sort((a, b) => a.oldest.localeCompare(b.oldest));
@@ -319,7 +315,8 @@ export const getTenant = async (data: { id: string }) => {
       s.from("contracts").select("*").eq("tenant_id", data.id),
       s.from("payments").select("*").eq("tenant_id", data.id).order("due_date", { ascending: false }),
     ]);
-    return { tenant, contracts: contracts ?? [], payments: payments ?? [] };
+    const visible = tenant?.status === "active" ? normalizePayments((payments ?? []).map(p => ({ ...p, tenants: tenant }))) : payments ?? [];
+    return { tenant, contracts: contracts ?? [], payments: visible };
   };
 
 export const upsertTenant = async (data: {
@@ -600,13 +597,14 @@ export const getFinancialReport = async (data: { year: number }) => {
 
 // ---------- ASSISTANT / BOT ----------
 export const getAssistantSuggestions = async () => {
+  await syncOverdue();
   const s = await admin();
   const now = new Date();
   const todayStr = now.toISOString().slice(0, 10);
   const in30 = new Date(now.getTime() + 30 * 86400000).toISOString().slice(0, 10);
 
   const [paymentsRes, contractsRes, propertiesRes] = await Promise.all([
-    s.from("payments").select("id, amount, due_date, status, tenant_id, tenants(name)").eq("status", "overdue"),
+    s.from("payments").select("id, amount, due_date, status, tenant_id, tenants(name, status)").limit(5000),
     s.from("contracts").select("id, end_date, tenants(name)").eq("status", "active").lte("end_date", in30).gte("end_date", todayStr),
     s.from("properties").select("id, name, tenants(id, status)"),
   ]);
@@ -614,7 +612,7 @@ export const getAssistantSuggestions = async () => {
   const suggestions: any[] = [];
 
   // 1. Inadimplência
-  const overdue = paymentsRes.data ?? [];
+  const overdue = livePayments(paymentsRes.data ?? []).filter(p => p.status === "overdue");
   if (overdue.length > 0) {
     const total = overdue.reduce((a, p) => a + Number(p.amount), 0);
     suggestions.push({
@@ -675,12 +673,13 @@ export const seedDemoLeads = async () => {
 
 // ---------- REPORTS (aggregated) ----------
 export const getReports = async () => {
+  await syncOverdue();
   const s = await admin();
   const year = new Date().getFullYear();
   const start = `${year}-01-01`;
   const end = `${year}-12-31`;
   const [paymentsRes, expensesRes, propsRes, tenantsRes] = await Promise.all([
-    s.from("payments").select("amount, paid_amount, paid_date, status, due_date"),
+    s.from("payments").select("id, tenant_id, amount, paid_amount, paid_date, status, due_date, tenants(status)").limit(5000),
     s.from("expenses").select("amount, expense_date").gte("expense_date", start).lte("expense_date", end),
     s.from("properties").select("id, name"),
     s.from("tenants").select("id, property_id, status").eq("status", "active"),
@@ -699,8 +698,8 @@ export const getReports = async () => {
         totalReceived += v;
       }
     }
-    if (p.status === "overdue") totalOverdue += Number(p.amount ?? 0);
   });
+  totalOverdue = livePayments(paymentsRes.data ?? []).filter(p => p.status === "overdue").reduce((a, p) => a + Number(p.amount ?? 0), 0);
   let totalExpenses = 0;
   (expensesRes.data ?? []).forEach((e: any) => {
     const m = new Date(e.expense_date).getMonth();
@@ -898,14 +897,15 @@ export const listAlerts = async () => {
   const todayStr = today();
   const in30 = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
   const [overdueRes, endingRes] = await Promise.all([
-    s.from("payments").select("id, amount, due_date, tenant_id, tenants(name, status)")
-      .neq("status", "paid").lt("due_date", todayStr).limit(200),
+    s.from("payments").select("id, amount, due_date, status, tenant_id, tenants(name, status, payment_cycle)")
+      .limit(5000),
     s.from("contracts").select("id, end_date, tenant_id, tenants(name, status)")
       .eq("status", "active").gte("end_date", todayStr).lte("end_date", in30),
   ]);
 
   const live: any[] = [];
-  (overdueRes.data ?? []).forEach((p: any) => {
+  const overdueRows = livePayments(overdueRes.data ?? []).filter(p => p.status === "overdue");
+  overdueRows.forEach((p: any) => {
     if (!p.tenants || p.tenants.status !== "active") return;
     live.push({
       id: `ov-${p.id}`,
@@ -931,7 +931,8 @@ export const listAlerts = async () => {
     });
   });
 
-  const all = [...(stored ?? []), ...live];
+  const overdueIds = new Set(overdueRows.map(p => p.tenant_id));
+  const all = [...(stored ?? []).filter(a => a.type !== "overdue" || overdueIds.has(a.tenant_id)), ...live];
   return all.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
 };
 
@@ -976,12 +977,7 @@ export const listMonthPayments = async (data: { year: number; month: number }) =
     .select("id, tenant_id, amount, due_date, status, tenants(name, status, properties(name))")
     .gte("due_date", start).lte("due_date", end).limit(2000);
   if (error) throw error;
-  const active = (rows ?? []).filter((p: any) => !p.tenants || p.tenants.status === "active");
-  // Se já existe cobrança PAGA do mesmo inquilino/valor no mês, esconde as duplicadas em aberto
-  const paidKeys = new Set(
-    active.filter((p: any) => p.status === "paid").map((p: any) => `${p.tenant_id}|${Number(p.amount)}`),
-  );
-  return active.filter((p: any) => p.status === "paid" || !paidKeys.has(`${p.tenant_id}|${Number(p.amount)}`));
+  return livePayments(rows ?? []);
 };
 
 // ---------- PAINEL DO MÊS ----------
@@ -1079,7 +1075,7 @@ export const getDailyOverview = async () => {
   const s = await admin();
   const [tRes, pRes, cRes] = await Promise.all([
     s.from("tenants").select("id, name, phone, rent_amount, due_day, house_number, payment_cycle, pix_payer, properties(id, name)").eq("status", "active").order("name").limit(2000),
-    s.from("payments").select("id, tenant_id, amount, paid_amount, due_date, paid_date, status").limit(10000),
+    s.from("payments").select("id, tenant_id, amount, paid_amount, due_date, paid_date, status, tenants(status, payment_cycle)").limit(10000),
     s.from("contracts").select("id, tenant_id, end_date, start_date, rent_amount, renewal_status, new_rent_amount, readjustment_index").eq("status", "active").limit(2000),
   ]);
   const now = new Date();
@@ -1087,19 +1083,21 @@ export const getDailyOverview = async () => {
   const yearAgo = new Date(now.getFullYear() - 1, now.getMonth(), 1).toISOString().slice(0, 10);
   const t = today();
   const byTenant = new Map<string, any[]>();
-  for (const p of (pRes.data ?? []) as any[]) {
-    if (!byTenant.has(p.tenant_id)) byTenant.set(p.tenant_id, []);
-    byTenant.get(p.tenant_id)!.push(p);
+  for (const p of livePayments(pRes.data ?? []) as any[]) {
+    const bucket = byTenant.get(p.tenant_id) ?? [];
+    bucket.push(p);
+    byTenant.set(p.tenant_id, bucket);
   }
   const contractBy = new Map<string, any>();
   for (const c of (cRes.data ?? []) as any[]) contractBy.set(c.tenant_id, c);
 
   return ((tRes.data ?? []) as any[]).map((tn) => {
     const pays = byTenant.get(tn.id) ?? [];
-    const cur = pays.find((p) => p.due_date.slice(0, 7) === ym);
+    const currentMonth = pays.filter((p) => p.due_date.slice(0, 7) === ym);
+    const cur = currentMonth.find(p => p.status === "overdue") ?? currentMonth.find(p => p.status === "pending") ?? currentMonth[0];
     const recent = pays.filter((p) => p.due_date >= yearAgo && p.due_date <= t);
-    const paidOnTime = recent.filter((p) => p.status === "paid" && p.paid_date && p.paid_date <= p.due_date).length;
-    const paidLate = recent.filter((p) => p.status === "paid" && p.paid_date && p.paid_date > p.due_date).length;
+    const paidOnTime = recent.filter((p) => p.status === "paid" && p.paid_date && p.paid_date <= effectiveDueDate(p.due_date, tn.payment_cycle)).length;
+    const paidLate = recent.filter((p) => p.status === "paid" && p.paid_date && p.paid_date > effectiveDueDate(p.due_date, tn.payment_cycle)).length;
     const overdue = pays.filter((p) => p.status === "overdue");
     const overdueTotal = overdue.reduce((a, p) => a + Number(p.amount ?? 0), 0);
     const c = contractBy.get(tn.id) ?? null;

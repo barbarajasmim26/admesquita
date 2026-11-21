@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { brl, formatDateBR, calcLateFee, daysLate } from "@/lib/finance";
 import { downloadReceipt } from "@/lib/receipt-pdf";
+import { effectiveDueDate } from "@/lib/payment-summary";
 import { toast } from "sonner";
 
 export function PayDialog({ payment, onClose }: { payment: any | null; onClose: () => void }) {
@@ -18,14 +19,15 @@ export function PayDialog({ payment, onClose }: { payment: any | null; onClose: 
   const [notes, setNotes] = useState("");
   if (!payment) return null;
   const tenant = payment.tenants;
+  const dueDate = effectiveDueDate(payment.due_date, tenant?.payment_cycle);
   const calc = calcLateFee(
     Number(payment.amount),
-    payment.due_date,
+    dueDate,
     paidDate,
     Number(tenant?.late_fee_percent ?? 0),
     Number(tenant?.interest_percent ?? 0),
   );
-  const days = daysLate(payment.due_date, new Date(paidDate + "T12:00:00"));
+  const days = daysLate(dueDate, new Date(paidDate + "T12:00:00"));
 
   async function save() {
     await register({ data: { paymentId: payment.id, paidAmount: calc.total, paidDate, lateFee: calc.multa, interest: calc.juros, notes } });
@@ -72,7 +74,7 @@ export function PayDialog({ payment, onClose }: { payment: any | null; onClose: 
 export async function emitReceiptFromPayment(paymentId: string) {
   // dynamic fetch
   const { getPaymentForReceipt: fn } = await import("@/lib/api/crm.functions");
-  const full: any = await fn({ data: { paymentId } });
+  const full: any = await fn({ paymentId });
   const tenant: any = full.tenants;
   const property: any = tenant?.properties;
   const due = new Date(full.due_date + "T12:00:00");

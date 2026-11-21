@@ -48,7 +48,12 @@ export function MonthlyPaymentGrid({
     const map: Record<number, PaymentRow> = {};
     payments.forEach((p) => {
       const d = new Date(p.due_date + "T12:00:00");
-      if (d.getFullYear() === year) map[d.getMonth() + 1] = p;
+      if (d.getFullYear() === year) {
+        const month = d.getMonth() + 1;
+        const existing = map[month];
+        const priority = (row: PaymentRow) => row.status === "overdue" ? 3 : row.status === "pending" ? 2 : 1;
+        if (!existing || priority(p) > priority(existing)) map[month] = p;
+      }
     });
     return map;
   }, [payments, year]);

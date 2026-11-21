@@ -81,9 +81,9 @@ function Page() {
                     </a>
                   </Button>
                 )}
-                <Button size="sm" onClick={() => openPay(a.payment_id)}>
+                {a.payment_id && <Button size="sm" onClick={() => openPay(a.payment_id)}>
                   <CheckCircle2 className="size-4 mr-1" />Pagar
-                </Button>
+                </Button>}
               </div>
             </Card>
           );
