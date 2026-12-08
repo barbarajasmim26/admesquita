@@ -4,6 +4,7 @@ import { listOverdueByTenant } from "@/lib/api/crm.functions";
 import { PageHeader } from "@/components/AppLayout";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { LateRentCalculator } from "@/components/LateRentCalculator";
 import { brl, daysLate, formatDateBR } from "@/lib/finance";
 import { MessageCircle, AlertTriangle, Calendar, User, Building2, TrendingDown } from "lucide-react";
 
@@ -31,7 +32,7 @@ function Page() {
 
   return (
     <div>
-      <PageHeader title="Inadimplência" description={`${data.length} inquilino(s) com cobranças vencidas`} />
+      <PageHeader title="Inadimplência" description={`${data.length} inquilino(s) com cobranças vencidas`} actions={<LateRentCalculator />} />
       <div className="p-8 space-y-6">
         <div className="grid gap-4 sm:grid-cols-3">
           <SummaryCard icon={<User className="size-5" />} label="Inquilinos" value={String(data.length)} tone="destructive" />
