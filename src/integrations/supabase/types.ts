@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
@@ -27,6 +27,7 @@ export type Database = {
           title: string
           type: string
         }
+        ComputedFields: never
         Insert: {
           contract_id?: string | null
           created_at?: string
@@ -82,6 +83,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           done_at?: string | null
@@ -141,6 +143,7 @@ export type Database = {
           terms: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           auto_renew?: boolean | null
           created_at?: string
@@ -214,6 +217,7 @@ export type Database = {
           owner_id: string | null
           property_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           category?: string | null
@@ -266,6 +270,7 @@ export type Database = {
           start_date: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cpf?: string | null
           created_at?: string
@@ -323,6 +328,7 @@ export type Database = {
           lead_id: string
           type: string
         }
+        ComputedFields: never
         Insert: {
           activity_date?: string
           created_at?: string
@@ -366,6 +372,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           budget?: number | null
           created_at?: string
@@ -425,6 +432,7 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           contract_id: string
@@ -490,6 +498,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           category?: string | null
@@ -536,6 +545,7 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           contract_id: string
@@ -598,6 +608,7 @@ export type Database = {
           reference_month: string | null
           tenant_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           id?: string
@@ -654,6 +665,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           created_at?: string
@@ -739,6 +751,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           birth_date?: string | null
           cpf?: string | null
