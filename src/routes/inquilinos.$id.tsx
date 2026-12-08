@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatusBadge } from "@/components/StatusBadge";
 import { brl, formatDateBR } from "@/lib/finance";
-import { ArrowLeft, MessageCircle, Pencil, Plus, CheckCircle2, FileDown, LogOut, FileText } from "lucide-react";
+import { ArrowLeft, MessageCircle, Pencil, Plus, CheckCircle2, FileDown, LogOut, FileText, Calculator } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TenantDialog } from "@/components/TenantDialog";
 import { ChargeDialog } from "@/components/ChargeDialog";
@@ -18,6 +18,8 @@ import { downloadContract } from "@/lib/contract-pdf";
 import { downloadReceipt } from "@/lib/receipt-pdf";
 import { toast } from "sonner";
 import { MonthlyPaymentGrid } from "@/components/MonthlyPaymentGrid";
+import { LateRentCalculator } from "@/components/LateRentCalculator";
+import { lateRentSeed } from "@/lib/late-rent";
 import { chargeMessage, receiptMessage, waLink } from "@/lib/bot-templates";
 
 const opts = (id: string) => queryOptions({ queryKey: ["tenant", id], queryFn: () => getTenant({ id }) });
@@ -46,6 +48,7 @@ function Page() {
 
   const lastPaid = data.payments.find((p: any) => p.status === "paid");
   const nextOverdue = pendings[pendings.length - 1];
+  const oldestOverdue = pendings.find((p: any) => p.status === "overdue") ?? pendings[0] ?? null;
   const cobrancaLink = nextOverdue
     ? waLink(t.phone, chargeMessage({
         name: t.name,
@@ -114,6 +117,10 @@ function Page() {
                 <a href={reciboLink} target="_blank" rel="noreferrer"><MessageCircle className="size-4 mr-1" />Recibo (WhatsApp)</a>
               </Button>
             )}
+            <LateRentCalculator
+              seed={lateRentSeed(t, oldestOverdue)}
+              trigger={<Button size="sm" variant="outline" className="gap-1"><Calculator className="size-4" />Calcular atrasos</Button>}
+            />
             <Button size="sm" onClick={() => setChargeOpen(true)}><Plus className="size-4 mr-1" />Nova cobrança</Button>
             <Button size="sm" variant="outline" onClick={async () => {
               try {
@@ -202,7 +209,13 @@ function Page() {
                   <TableCell className="text-right">{p.paid_amount ? brl(p.paid_amount) : "—"}</TableCell>
                   <TableCell className="text-right whitespace-nowrap space-x-2">
                     {p.status !== "paid"
-                      ? <Button size="sm" onClick={() => setPayOpen({ ...p, tenants: { ...t, properties: t.properties } })}><CheckCircle2 className="size-4 mr-1" />Pagar</Button>
+                      ? <span className="inline-flex gap-2">
+                          <Button size="sm" onClick={() => setPayOpen({ ...p, tenants: { ...t, properties: t.properties } })}><CheckCircle2 className="size-4 mr-1" />Pagar</Button>
+                          <LateRentCalculator
+                            seed={lateRentSeed(t, p)}
+                            trigger={<Button size="sm" variant="outline" className="gap-1"><Calculator className="size-4" />Calcular atraso</Button>}
+                          />
+                        </span>
                       : <>
                           <Button size="sm" variant="outline" onClick={() => receipt(p, false)}><FileDown className="size-4 mr-1" />Recibo</Button>
                           <Button size="sm" variant="outline" className="border-amber-500/50 text-amber-700" onClick={() => receipt(p, true)}><FileDown className="size-4 mr-1" />Recibo + fossa</Button>
