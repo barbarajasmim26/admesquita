@@ -1,5 +1,6 @@
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { normalizePayments, effectiveDueDate } from '../_shared/payment-summary.ts';
 
 const SUPA_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPA_SR = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -173,9 +174,9 @@ async function getTenantSummary(tenantId: string) {
     s.from('payments').select('id, amount, paid_amount, due_date, paid_date, status').eq('tenant_id', hit.id).order('due_date', { ascending: false }).limit(36),
   ]);
   if (!t) return { error: 'inquilino não encontrado' };
-  const td = today();
-  const open = (pays ?? []).filter((p: any) => p.status !== 'paid');
-  const overdue = open.filter((p: any) => p.due_date < td);
+  const visible = normalizePayments((pays ?? []).map((p: any) => ({ ...p, tenant_id: hit.id, tenants: t })));
+  const open = visible.filter((p: any) => p.status !== 'paid');
+  const overdue = open.filter((p: any) => p.status === 'overdue');
   return {
     tenant: { id: t.id, name: t.name, phone: t.phone, rent: Number(t.rent_amount ?? 0), due_day: t.due_day, status: t.status, property: t.properties?.name, house_number: t.house_number },
     open_months: open.map((p: any) => ({ ym: ymOf(p.due_date), due: p.due_date, status: p.status, amount: Number(p.amount) })),
@@ -186,17 +187,17 @@ async function getTenantSummary(tenantId: string) {
 
 async function listOverdue() {
   const s = sb();
-  await s.from('payments').update({ status: 'overdue' }).eq('status', 'pending').lt('due_date', today());
-  const { data } = await s.from('payments').select('id, amount, due_date, tenant_id, tenants(id,name,phone,status,properties(name))')
-    .neq('status', 'paid').lt('due_date', today()).limit(500);
+  const { data } = await s.from('payments').select('id, amount, status, due_date, tenant_id, tenants(id,name,phone,status,payment_cycle,properties(name))')
+    .limit(5000);
   const map: Record<string, any> = {};
-  (data ?? []).forEach((p: any) => {
+  normalizePayments(data ?? []).filter(p => p.status === 'overdue').forEach((p: any) => {
     if (!p.tenants || p.tenants.status !== 'active') return;
     const k = p.tenant_id;
-    map[k] ||= { tenant_id: k, name: p.tenants?.name, phone: p.tenants?.phone, property: p.tenants?.properties?.name, total: 0, months: [], oldest: p.due_date };
+    const deadline = effectiveDueDate(p.due_date, p.tenants.payment_cycle);
+    map[k] ||= { tenant_id: k, name: p.tenants?.name, phone: p.tenants?.phone, property: p.tenants?.properties?.name, total: 0, months: [], oldest: deadline };
     map[k].total += Number(p.amount);
     map[k].months.push(ymOf(p.due_date));
-    if (p.due_date < map[k].oldest) map[k].oldest = p.due_date;
+    if (deadline < map[k].oldest) map[k].oldest = deadline;
   });
   return Object.values(map).sort((a: any, b: any) => a.oldest.localeCompare(b.oldest));
 }
@@ -471,6 +472,9 @@ async function draftMessage(args: { tenantId: string; type: 'friendly_charge' | 
       msg = `Prezado(a) ${t.name},\n\nVimos por meio desta solicitar a regularização do aluguel referente ao imóvel ${t.properties?.name ?? ''}, no valor de ${valor}.${pix}\n\nAtenciosamente,\nMesquita Administração de Imóveis.`;
       break;
     case 'overdue':
+      if (!(await listOverdue()).some((row: any) => row.tenant_id === (resolved as any).tenant.id)) {
+        return { error: 'Este inquilino não tem cobrança em atraso. Use um lembrete de pagamento.' };
+      }
       msg = `Olá, ${name}. Tudo bem?\n\nO aluguel de ${valor} está em atraso. Pode me passar uma previsão de pagamento?${pix}\n\nObrigada.`;
       break;
     case 'renewal':
@@ -729,12 +733,10 @@ async function prepareDataDownload(args: { kind: string; format?: 'csv' | 'json'
     rows = (data ?? []).map((p: any) => ({ imovel: p.name, endereco: p.address, categoria: p.category, tipo: p.type, proprietario: p.owner_name, telefone_proprietario: p.owner_phone, iptu: p.iptu, observacoes: p.notes, inquilinos_ativos: (p.tenants ?? []).filter((t: any) => t.status === 'active').map((t: any) => t.name).join(', ') }));
     filename = `imoveis-${today()}.${format}`;
   } else if (kind === 'pagamentos' || kind === 'payments' || kind === 'inadimplencia') {
-    let q: any = s.from('payments').select('amount,paid_amount,due_date,paid_date,status,notes,tenants(name,phone,status,properties(name,address))').order('due_date', { ascending: false });
-    if (args.status) q = q.eq('status', args.status);
-    if (kind === 'inadimplencia') q = q.neq('status', 'paid').lt('due_date', today());
+    let q: any = s.from('payments').select('id,tenant_id,amount,paid_amount,due_date,paid_date,status,notes,tenants(name,phone,status,payment_cycle,properties(name,address))').order('due_date', { ascending: false });
     if (args.year && args.month) q = q.gte('due_date', firstDayOfMonth(args.year, args.month)).lte('due_date', lastDayOfMonth(args.year, args.month));
     const { data } = await q.limit(1500);
-    rows = (data ?? []).filter((p: any) => !p.tenants || p.tenants.status === 'active').map((p: any) => ({ inquilino: p.tenants?.name, telefone: p.tenants?.phone, imovel: p.tenants?.properties?.name, valor: p.amount, valor_pago: p.paid_amount, vencimento: p.due_date, pagamento: p.paid_date, status: p.status, observacoes: p.notes }));
+    rows = normalizePayments(data ?? []).filter(p => kind === 'inadimplencia' ? p.status === 'overdue' : !args.status || p.status === args.status).map((p: any) => ({ inquilino: p.tenants?.name, telefone: p.tenants?.phone, imovel: p.tenants?.properties?.name, valor: p.amount, valor_pago: p.paid_amount, vencimento: p.due_date, pagamento: p.paid_date, status: p.status, observacoes: p.notes }));
     filename = `${kind === 'inadimplencia' ? 'inadimplencia' : 'pagamentos'}-${today()}.${format}`;
   } else if (kind === 'contratos' || kind === 'contracts') {
     const { data } = await s.from('contracts').select('start_date,end_date,rent_amount,due_day,status,readjustment_index,guarantor_name,tenants(name,status),properties(name,address,owner_name)').order('start_date', { ascending: false }).limit(1000);

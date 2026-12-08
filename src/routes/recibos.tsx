@@ -15,7 +15,7 @@ import { FileDown, Sparkles, Plus, Copy, FileText, Download } from "lucide-react
 import { toast } from "sonner";
 import { NewReceiptDialog } from "@/components/NewReceiptDialog";
 
-const paidOpts = queryOptions({ queryKey: ["receipts", "paid"], queryFn: () => listPayments({ data: { status: "paid" } }) });
+const paidOpts = queryOptions({ queryKey: ["receipts", "paid"], queryFn: () => listPayments({ status: "paid" }) });
 const historyOpts = queryOptions({ queryKey: ["receipts", "history"], queryFn: () => listReceipts() });
 
 export const Route = createFileRoute("/recibos")({

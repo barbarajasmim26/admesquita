@@ -4,6 +4,7 @@ import { getMonthPanel } from "@/lib/api/crm.functions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { brl, formatDateBR, daysLate } from "@/lib/finance";
+import { effectiveDueDate } from "@/lib/payment-summary";
 import { overdueMessage, chargeMessage, waLink } from "@/lib/bot-templates";
 import { downloadMonthlyReport } from "@/lib/monthly-report-pdf";
 import { ChevronLeft, ChevronRight, MessageCircle, FileDown, AlertTriangle, CalendarClock, Loader2 } from "lucide-react";
@@ -37,7 +38,7 @@ export function MonthPanel() {
       .map((p: any) => waLink(p.tenants?.phone, overdueMessage({
         name: (p.tenants?.name ?? "").split(" ")[0],
         amount: Number(p.amount ?? 0),
-        daysLate: daysLate(p.due_date),
+        daysLate: daysLate(effectiveDueDate(p.due_date, p.tenants?.payment_cycle)),
         pix: p.tenants?.pix_payer,
       })))
       .filter(Boolean) as string[];
@@ -49,7 +50,7 @@ export function MonthPanel() {
   function chargeOne(p: any, kind: "overdue" | "pending") {
     const first = (p.tenants?.name ?? "").split(" ")[0];
     const msg = kind === "overdue"
-      ? overdueMessage({ name: first, amount: Number(p.amount ?? 0), daysLate: daysLate(p.due_date), pix: p.tenants?.pix_payer })
+      ? overdueMessage({ name: first, amount: Number(p.amount ?? 0), daysLate: daysLate(effectiveDueDate(p.due_date, p.tenants?.payment_cycle)), pix: p.tenants?.pix_payer })
       : chargeMessage({ name: first, amount: Number(p.amount ?? 0), year, month, pix: p.tenants?.pix_payer, dueDay: p.tenants?.due_day });
     const l = waLink(p.tenants?.phone, msg);
     if (!l) { toast.error("Inquilino sem telefone cadastrado."); return; }
@@ -122,7 +123,7 @@ export function MonthPanel() {
                 title={`Atrasados (${data.overdue.length})`}
                 empty="Ninguém atrasado neste mês. 🎉"
                 rows={data.overdue}
-                right={(p: any) => `${daysLate(p.due_date)}d`}
+                right={(p: any) => `${daysLate(effectiveDueDate(p.due_date, p.tenants?.payment_cycle))}d`}
                 onClick={(p: any) => chargeOne(p, "overdue")}
               />
               <Bloco

@@ -80,7 +80,7 @@ function Page() {
     const first = r.name.split(" ")[0];
     const now = new Date();
     const msg = r.overdueCount > 0
-      ? overdueMessage({ name: first, amount: r.overdueTotal, daysLate: r.current ? daysLate(r.current.due_date) : 0, pix: r.pix_payer })
+      ? overdueMessage({ name: first, amount: r.overdueTotal, daysLate: r.oldestOverdue ? daysLate(r.oldestOverdue) : 0, pix: r.pix_payer })
       : chargeMessage({ name: first, amount: Number(r.current?.amount ?? r.rent_amount), year: now.getFullYear(), month: now.getMonth() + 1, pix: r.pix_payer, dueDay: r.due_day });
     const l = waLink(r.phone, msg);
     if (!l) { toast.error("Sem telefone cadastrado"); return; }

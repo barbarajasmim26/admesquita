@@ -21,13 +21,15 @@ function today() {
 async function syncOverdue() {
   const s = await admin();
   const t = today();
-  const { data: cyc } = await s.from("tenants").select("id, payment_cycle").limit(5000);
+  const { data: cyc } = await s.from("tenants").select("id, payment_cycle").eq("status", "active").limit(5000);
+  const activeIds = new Set((cyc ?? []).map(x => x.id));
   const antecipado = new Set((cyc ?? []).filter((x: any) => x.payment_cycle === "antecipado").map((x: any) => x.id));
 
   const { data: open } = await s.from("payments").select("id, tenant_id, due_date, status").in("status", ["pending", "overdue"]).limit(5000);
   const toOverdue: string[] = [];
   const toPending: string[] = [];
   for (const p of (open ?? []) as any[]) {
+    if (!activeIds.has(p.tenant_id)) continue;
     const late = effectiveDueDate(p.due_date, antecipado.has(p.tenant_id) ? "antecipado" : "postecipado") < t;
     if (late && p.status !== "overdue") toOverdue.push(p.id);
     if (!late && p.status === "overdue") toPending.push(p.id);
@@ -911,8 +913,8 @@ export const listAlerts = async () => {
       id: `ov-${p.id}`,
       type: "overdue",
       title: `Aluguel atrasado — ${p.tenants.name}`,
-      message: `Vencido em ${new Date(p.due_date + "T12:00:00").toLocaleDateString("pt-BR")} · R$ ${Number(p.amount).toFixed(2)}`,
-      date: p.due_date,
+      message: `Vencido em ${new Date(effectiveDueDate(p.due_date, p.tenants.payment_cycle) + "T12:00:00").toLocaleDateString("pt-BR")} · R$ ${Number(p.amount).toFixed(2)}`,
+      date: effectiveDueDate(p.due_date, p.tenants.payment_cycle),
       tenant_id: p.tenant_id,
       tenant_name: p.tenants.name,
       payment_id: p.id,
@@ -991,7 +993,7 @@ export const getMonthPanel = async (data: { year: number; month: number }) => {
 
   const [payRes, expRes] = await Promise.all([
     s.from("payments").select(
-      "id, amount, paid_amount, due_date, paid_date, status, notes, tenant_id, tenants(id, name, phone, status, due_day, pix_payer, house_number, properties(id, name))"
+      "id, amount, paid_amount, due_date, paid_date, status, notes, tenant_id, tenants(id, name, phone, status, payment_cycle, due_day, pix_payer, house_number, properties(id, name))"
     ).gte("due_date", start).lte("due_date", end).limit(5000),
     s.from("expenses").select("amount, description, expense_date").gte("expense_date", start).lte("expense_date", end),
   ]);
@@ -1112,6 +1114,7 @@ export const getDailyOverview = async () => {
       currentStatus,
       overdueCount: overdue.length,
       overdueTotal,
+      oldestOverdue: overdue.map(p => effectiveDueDate(p.due_date, tn.payment_cycle)).sort()[0] ?? null,
       paidOnTime, paidLate,
       behavior,
       contract: c,
