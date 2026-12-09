@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import { downloadReceipt, type ReceiptData } from "@/lib/receipt-pdf";
 import { downloadContract, type ContractData } from "@/lib/contract-pdf";
+import { assistantHistory } from "@/lib/assistant-history";
 
 export const Route = createFileRoute("/assistente")({
   head: () => ({ meta: [{ title: "Assistente — Mesquita Imóveis" }] }),
@@ -68,7 +69,7 @@ function Page() {
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke("assistant-chat", {
-        body: { messages: next.map(m => ({ role: m.role, content: m.content })) },
+        body: { messages: assistantHistory(next) },
       });
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);

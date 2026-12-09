@@ -322,7 +322,7 @@ export const getTenant = async (data: { id: string }) => {
   };
 
 export const upsertTenant = async (data: {
-    id?: string; name: string; propertyId: string; phone?: string; email?: string; cpf?: string;
+    id?: string; name: string; propertyId: string; phone?: string; email?: string; cpf?: string; rg?: string;
     houseNumber?: string; rentAmount: number; dueDay: number; deposit?: number; startDate: string;
     lateFeePercent?: number; interestPercent?: number; notes?: string; pixPayer?: string;
   }) => {
@@ -333,6 +333,7 @@ export const upsertTenant = async (data: {
       phone: data.phone || null,
       email: data.email || null,
       cpf: data.cpf || null,
+      ...(data.rg !== undefined ? { rg: data.rg || null } : {}),
       house_number: data.houseNumber || null,
       rent_amount: data.rentAmount,
       due_day: data.dueDay,

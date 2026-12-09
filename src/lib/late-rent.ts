@@ -30,11 +30,11 @@ function num(value: unknown, fallback = 0): number {
 }
 
 export function lateRentSeed(tenant: TenantLike, payment?: PaymentLike): LateRentSeed {
-  const hasCharge = !!payment && Number(payment.amount) > 0 && !!payment.due_date;
+  const charge = payment && Number(payment.amount) > 0 && payment.due_date ? payment : null;
   return {
     tenantName: tenant.name ?? null,
-    amount: hasCharge ? num(payment!.amount, num(tenant.rent_amount)) : num(tenant.rent_amount),
-    dueDate: hasCharge ? payment!.due_date! : null,
+    amount: charge ? num(charge.amount, num(tenant.rent_amount)) : num(tenant.rent_amount),
+    dueDate: charge?.due_date ?? null,
     cycle: tenant.payment_cycle ?? null,
     lateFeePercent: num(tenant.late_fee_percent),
     interestPercent: num(tenant.interest_percent),

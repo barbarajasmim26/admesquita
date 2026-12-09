@@ -20,6 +20,8 @@ import { toast } from "sonner";
 import { MonthlyPaymentGrid } from "@/components/MonthlyPaymentGrid";
 import { LateRentCalculator } from "@/components/LateRentCalculator";
 import { lateRentSeed } from "@/lib/late-rent";
+import { LANDLORDS, landlordData } from "@/lib/contract-parties";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { chargeMessage, receiptMessage, waLink } from "@/lib/bot-templates";
 
 const opts = (id: string) => queryOptions({ queryKey: ["tenant", id], queryFn: () => getTenant({ id }) });
@@ -39,6 +41,7 @@ function Page() {
   const [chargeOpen, setChargeOpen] = useState(false);
   const [payOpen, setPayOpen] = useState<any>(null);
   const [endOpen, setEndOpen] = useState(false);
+  const [landlordId, setLandlordId] = useState("maria");
   const t: any = data.tenant;
   if (!t) return <div className="p-8">Inquilino não encontrado</div>;
 
@@ -48,7 +51,7 @@ function Page() {
 
   const lastPaid = data.payments.find((p: any) => p.status === "paid");
   const nextOverdue = pendings[pendings.length - 1];
-  const oldestOverdue = pendings.find((p: any) => p.status === "overdue") ?? pendings[0] ?? null;
+  const oldestOverdue = [...pendings].sort((a, b) => a.due_date.localeCompare(b.due_date)).find((p: any) => p.status === "overdue") ?? pendings.at(-1) ?? null;
   const cobrancaLink = nextOverdue
     ? waLink(t.phone, chargeMessage({
         name: t.name,
@@ -99,7 +102,7 @@ function Page() {
     <div>
       <PageHeader title={t.name} description={`${t.properties?.name ?? ""} ${t.house_number ? `· casa ${t.house_number}` : ""}`}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm"><Link to="/inquilinos"><ArrowLeft className="size-4 mr-1" />Voltar</Link></Button>
             <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}><Pencil className="size-4 mr-1" />Editar</Button>
             {phone && (
@@ -122,13 +125,19 @@ function Page() {
               trigger={<Button size="sm" variant="outline" className="gap-1"><Calculator className="size-4" />Calcular atrasos</Button>}
             />
             <Button size="sm" onClick={() => setChargeOpen(true)}><Plus className="size-4 mr-1" />Nova cobrança</Button>
+            <Select value={landlordId} onValueChange={setLandlordId}>
+              <SelectTrigger aria-label="Locador do contrato" className="w-full sm:w-60"><SelectValue /></SelectTrigger>
+              <SelectContent>{LANDLORDS.map(landlord => <SelectItem key={landlord.id} value={landlord.id}>{landlord.locadorName}</SelectItem>)}</SelectContent>
+            </Select>
             <Button size="sm" variant="outline" onClick={async () => {
               try {
                 const start = t.start_date ? new Date(t.start_date + "T12:00:00") : new Date();
                 const end = new Date(start); end.setFullYear(end.getFullYear() + 3);
                 await downloadContract({
+                  ...landlordData(landlordId),
                   tenantName: t.name,
                   tenantCpf: t.cpf,
+                  tenantRg: t.rg,
                   tenantAddress: t.properties?.address ? `${t.properties.address}${t.house_number ? `, casa ${t.house_number}` : ""}` : undefined,
                   propertyAddress: `${t.properties?.address ?? t.properties?.name ?? ""}${t.house_number ? `, casa ${t.house_number}` : ""}`,
                   startDate: start, endDate: end,

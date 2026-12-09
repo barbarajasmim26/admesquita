@@ -1,4 +1,6 @@
 # Architecture
 
 - Keep payment classification in `supabase/functions/_shared/payment-summary.ts`, re-exported to the frontend: live totals exclude inactive/orphan accounts, match duplicates by tenant/reference month/amount, and separate overdue from in-time receivables; the payment cycle shifts the effective deadline with month-end clamping, and paid records are never rewritten by classification.
-- The late-rent calculator is a read-only simulation using `calcLateFee` and the shared effective deadline, so calculations never create or modify payment records.
+- The late-rent calculator is a read-only simulation using `calcLateFee` and the shared effective deadline; profile and charge buttons prefill through `lateRentSeed`, so calculations never create or modify payment records.
+- Keep landlord presets and contract identity resolution in `supabase/functions/_shared/contract-parties.ts`, re-exported to the frontend, so all PDF entry points agree and new-person copies cannot inherit another tenant's documents.
+- Send prior prepared contract payloads in assistant history and require CPF/RG before the assistant creates a PDF, so revisions preserve supplied identity fields rather than silently omitting them.

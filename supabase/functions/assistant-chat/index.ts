@@ -1,6 +1,7 @@
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { normalizePayments, effectiveDueDate } from '../_shared/payment-summary.ts';
+import { landlordData, contractTenantDetails } from '../_shared/contract-parties.ts';
 
 const SUPA_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPA_SR = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -501,6 +502,7 @@ async function prepareContractCopy(args: {
   overrides?: Partial<{
     tenantName: string; tenantNationality: string; tenantMaritalStatus: string; tenantProfession: string;
     tenantRg: string; tenantCpf: string; tenantAddress: string;
+    landlordId: string;
     propertyAddress: string;
     rentAmount: number; depositAmount: number; dueDay: number;
     startDate: string; endDate: string; signDate: string;
@@ -522,6 +524,9 @@ async function prepareContractCopy(args: {
   const t = contract.tenants ?? {};
   const p = contract.properties ?? {};
   const o = args.overrides ?? {};
+  const identity = contractTenantDetails(t, o);
+  const missingDocuments = [!identity.tenantCpf ? 'CPF' : null, !identity.tenantRg ? 'RG' : null].filter(Boolean);
+  if (missingDocuments.length) return { error: `Faltam ${missingDocuments.join(' e ')} de ${identity.tenantName}. Recupere os documentos informados no histórico e envie em overrides. Se não foram fornecidos, peça ao usuário; não gere contrato com documentos vazios ou de outra pessoa.` };
   const startDate = o.startDate ?? contract.start_date ?? today();
   const endDate = o.endDate ?? contract.end_date ?? (() => {
     const d = new Date(startDate); d.setFullYear(d.getFullYear() + (o.durationYears ?? 3)); return d.toISOString().slice(0,10);
@@ -529,12 +534,10 @@ async function prepareContractCopy(args: {
   const propertyAddress = o.propertyAddress ?? [p.address, t.house_number ? `casa ${t.house_number}` : null].filter(Boolean).join(', ') ?? '';
   const rent = Number(o.rentAmount ?? contract.rent_amount ?? t.rent_amount ?? 0);
   const data = {
-    tenantName: o.tenantName ?? t.name ?? '',
+    ...landlordData(o.landlordId),
+    ...identity,
     tenantNationality: o.tenantNationality ?? 'brasileiro(a)',
     tenantMaritalStatus: o.tenantMaritalStatus,
-    tenantProfession: o.tenantProfession,
-    tenantRg: o.tenantRg,
-    tenantCpf: o.tenantCpf ?? t.cpf ?? undefined,
     tenantAddress: o.tenantAddress ?? propertyAddress,
     propertyAddress,
     durationYears: o.durationYears ?? 3,
@@ -796,7 +799,7 @@ const TOOLS = [
   { name: 'draft_message', description: 'Gera mensagem profissional para WhatsApp + link wa.me. Tipos: friendly_charge, formal_charge, overdue, renewal, welcome, thanks.', parameters: { type: 'object', properties: { tenantId: { type: 'string' }, type: { type: 'string', enum: ['friendly_charge','formal_charge','overdue','renewal','welcome','thanks'] } }, required: ['tenantId', 'type'] }, fn: (a: any) => draftMessage(a) },
   { name: 'create_task', description: 'Cria tarefa/agenda/lembrete no sistema, podendo vincular a inquilino ou imóvel.', parameters: { type: 'object', properties: { title: { type: 'string' }, description: { type: 'string' }, dueDate: { type: 'string' }, dueTime: { type: 'string' }, priority: { type: 'string' }, tenantId: { type: 'string' }, propertyId: { type: 'string' } }, required: ['title'] }, fn: (a: any) => createTask(a) },
   { name: 'create_lead', description: 'Cria interessado/lead no CRM com telefone, interesse, imóvel, orçamento e próximo follow-up.', parameters: { type: 'object', properties: { name: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, source: { type: 'string' }, interest: { type: 'string' }, budget: { type: 'number' }, propertyId: { type: 'string' }, status: { type: 'string' }, notes: { type: 'string' }, next_followup: { type: 'string' } }, required: ['name'] }, fn: (a: any) => createLead(a) },
-  { name: 'prepare_contract_copy', description: 'Gera um PDF de contrato copiando um contrato existente (do tenantId ou contractId) e aplicando overrides (novo nome, novo valor, novo endereço, novas datas, etc.). NÃO altera o contrato original — apenas devolve um PDF para download. Use quando o usuário pedir "faz um contrato igual o do X mudando isso", "copia o contrato do Adones para Joaquim", "preciso de um contrato pro Y nos mesmos moldes do Z", etc.', parameters: { type: 'object', properties: { tenantId: { type: 'string', description: 'inquilino de origem (busca o contrato mais recente)' }, contractId: { type: 'string', description: 'id direto do contrato de origem (opcional)' }, overrides: { type: 'object', properties: { tenantName: { type: 'string' }, tenantNationality: { type: 'string' }, tenantMaritalStatus: { type: 'string' }, tenantProfession: { type: 'string' }, tenantRg: { type: 'string' }, tenantCpf: { type: 'string' }, tenantAddress: { type: 'string' }, propertyAddress: { type: 'string' }, rentAmount: { type: 'number' }, depositAmount: { type: 'number' }, dueDay: { type: 'number' }, startDate: { type: 'string' }, endDate: { type: 'string' }, signDate: { type: 'string' }, durationYears: { type: 'number' }, readjustmentIndex: { type: 'string' } } } } }, fn: (a: any) => prepareContractCopy(a) },
+  { name: 'prepare_contract_copy', description: 'Gera um PDF de contrato copiando um contrato existente (do tenantId ou contractId) e aplicando overrides (novo nome, novo valor, novo endereço, novas datas, etc.). NÃO altera o contrato original — apenas devolve um PDF para download. Use quando o usuário pedir "faz um contrato igual o do X mudando isso", "copia o contrato do Adones para Joaquim", "preciso de um contrato pro Y nos mesmos moldes do Z", etc.', parameters: { type: 'object', properties: { tenantId: { type: 'string', description: 'inquilino de origem (busca o contrato mais recente)' }, contractId: { type: 'string', description: 'id direto do contrato de origem (opcional)' }, overrides: { type: 'object', properties: { landlordId: { type: 'string', enum: ['maria', 'italo'], description: 'Locador: maria (proprietária padrão) ou italo (Italo Silva Mesquita)' }, tenantName: { type: 'string' }, tenantNationality: { type: 'string' }, tenantMaritalStatus: { type: 'string' }, tenantProfession: { type: 'string' }, tenantRg: { type: 'string' }, tenantCpf: { type: 'string' }, tenantAddress: { type: 'string' }, propertyAddress: { type: 'string' }, rentAmount: { type: 'number' }, depositAmount: { type: 'number' }, dueDay: { type: 'number' }, startDate: { type: 'string' }, endDate: { type: 'string' }, signDate: { type: 'string' }, durationYears: { type: 'number' }, readjustmentIndex: { type: 'string' } } } } }, fn: (a: any) => prepareContractCopy(a) },
   { name: 'prepare_data_download', description: 'Prepara download CSV/JSON de dados do sistema: inquilinos, ex-inquilinos, imoveis, pagamentos, inadimplencia, contratos ou recibos.', parameters: { type: 'object', properties: { kind: { type: 'string' }, format: { type: 'string', enum: ['csv','json'] }, tenantId: { type: 'string' }, year: { type: 'number' }, month: { type: 'number' }, status: { type: 'string' } }, required: ['kind'] }, fn: (a: any) => prepareDataDownload(a) },
 ];
 
@@ -838,6 +841,8 @@ ALTERAÇÕES:
 
 CÓPIA DE CONTRATO (PDF):
 - "Preciso de um contrato igual o do Adones mudando o nome para Joaquim e o valor para 1200" → search_tenants("Adones") + prepare_contract_copy(tenantId=<adones>, overrides={tenantName:"Joaquim", rentAmount:1200}).
+- Sempre passe em overrides tenantCpf e tenantRg exatamente como o usuário informou, incluindo documentos de mensagens anteriores e dos dados dos contratos preparados no histórico. Ao refazer o contrato, preserve TODOS os campos anteriores e aplique somente as alterações pedidas. Nunca omita CPF/RG já fornecidos nem use os documentos de outra pessoa ao mudar o nome.
+- Locador: mantenha a proprietária Maria Eneide por padrão. Quando pedir Italo como locador, use overrides.landlordId="italo"; a ferramenta preenche nome, RG, CPF, profissão e endereço completos. Preserve a escolha ao refazer o mesmo contrato. Não trate Italo como locatário.
 - O sistema NÃO altera o contrato original — só gera um PDF para download. Avise: "PDF pronto, clique no botão Baixar contrato abaixo."
 
 DOWNLOADS:

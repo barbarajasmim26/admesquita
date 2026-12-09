@@ -1,4 +1,7 @@
 # Conferência de cobranças
+- [x] Finalizar a calculadora no perfil e nas cobranças do inquilino; simulação conferida no navegador.
+- [x] Adicionar Italo como opção de locador no contrato e na geração pelo assistente; PDF baixado e conferido.
+- [x] Corrigir a preservação de CPF e RG informados para contratos pelo assistente; geração e revisão de PDF testadas com documentos fictícios, sem alterar cadastros.
 - [x] Unificar prazo e totais em dashboard, Hoje, calendário, financeiro, perfis, relatórios e alertas.
 - [x] Corrigir sugestões, consultas e exportações de atraso do assistente.
 - [x] Verificar cálculos, páginas reais e preservação dos pagamentos quitados.

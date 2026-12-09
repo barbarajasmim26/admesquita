@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { downloadContract } from "@/lib/contract-pdf";
 import { CONTRACT_TEMPLATES, findTemplateForProperty } from "@/lib/contract-templates";
+import { LANDLORDS, landlordData } from "@/lib/contract-parties";
 
 export function NewContractDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
@@ -22,6 +23,7 @@ export function NewContractDialog({ open, onClose }: { open: boolean; onClose: (
     const today = new Date().toISOString().slice(0, 10);
     setF({
       propertyId: "",
+      landlordId: "maria",
       name: "", cpf: "", rg: "", nationality: "brasileira", maritalStatus: "solteira",
       profession: "", phone: "", email: "", tenantAddress: "",
       houseNumber: "",
@@ -53,6 +55,7 @@ export function NewContractDialog({ open, onClose }: { open: boolean; onClose: (
 
     try {
       await downloadContract({
+        ...landlordData(f.landlordId),
         tenantName: f.name,
         tenantNationality: f.nationality,
         tenantMaritalStatus: f.maritalStatus,
@@ -75,7 +78,7 @@ export function NewContractDialog({ open, onClose }: { open: boolean; onClose: (
 
       if (saveAlso) {
         await save({ data: {
-          name: f.name, propertyId: f.propertyId, phone: f.phone, email: f.email, cpf: f.cpf,
+          name: f.name, propertyId: f.propertyId, phone: f.phone, email: f.email, cpf: f.cpf, rg: f.rg,
           houseNumber: f.houseNumber, rentAmount: rent, dueDay: Number(f.dueDay || 10),
           deposit, startDate: f.startDate,
           lateFeePercent: 10, interestPercent: 1,
@@ -101,6 +104,13 @@ export function NewContractDialog({ open, onClose }: { open: boolean; onClose: (
         </DialogHeader>
 
         <div className="space-y-4 text-sm">
+          <div>
+            <Label htmlFor="contract-landlord">Locador</Label>
+            <Select value={f.landlordId ?? "maria"} onValueChange={landlordId => setF({ ...f, landlordId })}>
+              <SelectTrigger id="contract-landlord"><SelectValue /></SelectTrigger>
+              <SelectContent>{LANDLORDS.map(landlord => <SelectItem key={landlord.id} value={landlord.id}>{landlord.locadorName}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
           <div>
             <Label>Modelo de contrato (condomínio)</Label>
             <Select value={f.templateId ?? ""} onValueChange={v => setF({ ...f, templateId: v })}>

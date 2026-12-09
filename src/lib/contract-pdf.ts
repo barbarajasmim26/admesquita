@@ -1,8 +1,10 @@
 import jsPDF from "jspdf";
 import { brl, brlExtenso, longPt } from "./finance";
+import { landlordData } from "./contract-parties";
 
 export interface ContractData {
-  // Locador (fixo — proprietária)
+  // Locador selecionado
+  locadorGender?: string;
   locadorName?: string;
   locadorNationality?: string;
   locadorMaritalStatus?: string;
@@ -39,13 +41,7 @@ export interface ContractData {
 }
 
 const DEFAULTS = {
-  locadorName: "MARIA ENEIDE DA SILVA",
-  locadorNationality: "brasileira",
-  locadorMaritalStatus: "união estável",
-  locadorProfession: "comerciante",
-  locadorRg: "2000002120969 SSP/CE",
-  locadorCpf: "322.633.763-72",
-  locadorAddress: "Avenida Nova Fortaleza, 1391, Planalto Ayrton Senna, Fortaleza/CE, CEP: 61.930-350",
+  ...landlordData(),
   readjustmentIndex: "IGP-M",
   forumCity: "Cascavel",
   lateFeePercent: 10,
@@ -148,7 +144,7 @@ export async function generateContractPDF(d: ContractData): Promise<Blob> {
 
   writeTokens([
     { text: "LOCADOR: ", bold: true },
-    { text: `${c.locadorName}, ${c.locadorNationality}, ${c.locadorMaritalStatus}, ${c.locadorProfession}, portadora da cédula de identidade RG n° ${c.locadorRg}, inscrita no CPF sob o n° ${c.locadorCpf}, residente e domiciliada à ${c.locadorAddress}.` },
+    { text: `${c.locadorName}, ${c.locadorNationality}, ${c.locadorMaritalStatus}, ${c.locadorProfession}, ${c.locadorGender === "male" ? "portador" : "portadora"} da cédula de identidade RG n° ${c.locadorRg}, ${c.locadorGender === "male" ? "inscrito" : "inscrita"} no CPF sob o n° ${c.locadorCpf}, residente e ${c.locadorGender === "male" ? "domiciliado" : "domiciliada"} à ${c.locadorAddress}.` },
   ]);
 
   writeTokens([
