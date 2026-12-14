@@ -4,3 +4,4 @@
 - The late-rent calculator is a read-only simulation using `calcLateFee` and the shared effective deadline; profile and charge buttons prefill through `lateRentSeed`, so calculations never create or modify payment records.
 - Keep landlord presets and contract identity resolution in `supabase/functions/_shared/contract-parties.ts`, re-exported to the frontend, so all PDF entry points agree and new-person copies cannot inherit another tenant's documents.
 - Send prior prepared contract payloads in assistant history and require CPF/RG before the assistant creates a PDF, so revisions preserve supplied identity fields rather than silently omitting them.
+- Document-photo registration uses the authenticated `tenant-document` function with the caller's RLS client, explicit AI consent and a reviewed save; raw photos remain ephemeral and never enter chat history or public storage.

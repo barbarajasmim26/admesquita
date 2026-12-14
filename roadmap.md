@@ -1,4 +1,5 @@
 # Conferência de cobranças
+- [ ] Adicionar fotos no assistente, leitura de documentos e cadastro com conferência, sem guardar as fotos no navegador.
 - [x] Finalizar a calculadora no perfil e nas cobranças do inquilino; simulação conferida no navegador.
 - [x] Adicionar Italo como opção de locador no contrato e na geração pelo assistente; PDF baixado e conferido.
 - [x] Corrigir a preservação de CPF e RG informados para contratos pelo assistente; geração e revisão de PDF testadas com documentos fictícios, sem alterar cadastros.

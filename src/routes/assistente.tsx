@@ -7,7 +7,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Bot, Send, Loader2, Trash2, User, Download } from "lucide-react";
+import { Bot, Send, Loader2, Trash2, User, Download, Camera } from "lucide-react";
+import { TenantDocumentDialog } from "@/components/TenantDocumentDialog";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import { downloadReceipt, type ReceiptData } from "@/lib/receipt-pdf";
@@ -50,6 +51,7 @@ function Page() {
   });
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [documentOpen, setDocumentOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -98,6 +100,7 @@ function Page() {
         description="Converse naturalmente: registre pagamentos, encerre contratos, gere recibos, consulte qualquer informação."
         actions={
           <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" className="gap-2" onClick={() => setDocumentOpen(true)}><Camera className="size-4" />Cadastrar por documento</Button>
             <Badge variant="outline" className="gap-1"><Bot className="size-3.5" />Operacional</Badge>
             {messages.length > 0 && (
               <Button variant="ghost" size="sm" onClick={clearChat}>
@@ -151,6 +154,7 @@ function Page() {
         )}
       </div>
       <div className="border-t bg-card p-4">
+        <div className="max-w-4xl mx-auto mb-2"><Button variant="outline" size="sm" className="gap-2" disabled={loading} onClick={() => setDocumentOpen(true)}><Camera className="size-4" />Adicionar foto do documento</Button></div>
         <div className="max-w-4xl mx-auto flex gap-2 items-end">
           <Textarea
             ref={inputRef}
@@ -172,6 +176,7 @@ function Page() {
           Enter envia • Shift+Enter quebra linha • O assistente executa ações diretamente no sistema
         </p>
       </div>
+      {documentOpen && <TenantDocumentDialog open onClose={() => setDocumentOpen(false)} />}
     </div>
   );
 }
